@@ -43,7 +43,7 @@ Every run starts with the `CHECK_INPUTS` subworkflow, then splits into two branc
                         ┌─────────────────────────────────────────────┐
                         │              BAM INPUT BRANCH               │
                         │                                             │
-  *.bam files ─────────→ [SPLIT_BAM]  (only if 1 file & split_n > 1) │
+  *.bam files ─────────→ [SPLIT_BAM]  (only if 1 file & split_n > 1)  │
                         │        ↓                                    │
                         │ DORADO_DEMUX (--no-emit-fastq)              │
                         │        ↓                                    │
@@ -51,7 +51,7 @@ Every run starts with the `CHECK_INPUTS` subworkflow, then splits into two branc
                         │        ↓                                    │
                         │  BAM_TO_FASTQ  (samtools)                   │
                         │        ↓                                    │
-                        │  CUTADAPT_FILTER                              │
+                        │  CUTADAPT_FILTER                            │
                         │        ↓                                    │
                         │  FILTER_BAM_BY_FASTQ  (samtools)            │
                         │  (subset demux BAM by trimmed FASTQ IDs)    │
@@ -62,7 +62,7 @@ Every run starts with the `CHECK_INPUTS` subworkflow, then splits into two branc
                         ┌─────────────────────────────────────────────┐
                         │             FASTQ INPUT BRANCH              │
                         │                                             │
-  *.fastq(.gz) files ──→ [SPLIT_FASTQ] (only if 1 file & split_n > 1)│
+  *.fastq(.gz) files ──→ [SPLIT_FASTQ] (only if 1 file & split_n > 1) │
                         │        ↓                                    │
                         │  EXTRACT_HEADER  (python → uuid_tags.tsv)   │
                         │        ↓                                    │
@@ -72,7 +72,7 @@ Every run starts with the `CHECK_INPUTS` subworkflow, then splits into two branc
                         │        ↓                                    │
                         │  REHEADER_READS (ONT metadata → SAM tags)   │
                         │        ↓                                    │
-                        │  CUTADAPT_FILTER                              │
+                        │  CUTADAPT_FILTER                            │
                         │        ↓                                    │
                         │  FASTQ outputs only (no BAM created)        │
                         └─────────────────────────────────────────────┘
