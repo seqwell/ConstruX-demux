@@ -124,7 +124,15 @@ bash /path/to/ConstruX-demux/standalone/construx_demux_standalone.sh \
 # results: /path/to/my_run/demux_out/
 ```
 
-**With the launcher** (`run.sh`), if you prefer named settings to options. It activates the conda environment for you. Either copy it next to your data and edit the settings at its top (`INPUT`, `OUTDIR`, `SCRIPT_DIR`, and optionally `THREADS`, `MIN_LENGTH`, `ERROR_RATE`, `CONDA_ENV`):
+| Option | Meaning | Default |
+|---|---|---|
+| `-i` | Input: a folder of FASTQ files, a folder of BAM files, or a single FASTQ or BAM file. A folder must contain one type only. | required |
+| `-o` | Output folder (must not already contain results) | required |
+| `-t` | Threads | `4` |
+
+The input type (FASTQ or BAM) is detected automatically. Only files directly inside the input folder are used, not files in sub-folders.
+
+**With the launcher** (`run.sh`), if you prefer named settings to options. It activates the conda environment for you. Either copy it next to your data and edit the settings at its top (`INPUT`, `OUTDIR`, `SCRIPT_DIR`, and optionally `THREADS`, `CONDA_ENV`):
 
 ```bash
 cp /path/to/ConstruX-demux/standalone/run.sh my_run.sh
@@ -142,17 +150,18 @@ bash /path/to/ConstruX-demux/standalone/run.sh \
 
 `CONDA_ENV` defaults to `construx-demux-nf`; use `CONDA_ENV=construx-demux` for the Option B environment, or `CONDA_ENV=` if the tools are already on your PATH.
 
+### Advanced options
+
+The read filtering and barcode settings default to the values validated for ConstruX libraries, the same as the pipeline's. Keep them unless seqWell advises otherwise; changing them changes which reads are kept and makes results no longer comparable with the pipeline. They can only be changed by calling the script directly (`run.sh` does not pass them):
+
 | Option | Meaning | Default |
 |---|---|---|
-| `-i` | Input: a folder of FASTQ files, a folder of BAM files, or a single FASTQ or BAM file. A folder must contain one type only. | required |
-| `-o` | Output folder (must not already contain results) | required |
-| `-t` | Threads | `4` |
 | `-l` | Minimum read length in bp (pipeline: `--length_filter`) | `150` |
 | `-e` | Maximum error rate for ME/P5 detection (pipeline: `--error_rate`) | `0.106` |
 | `-b` | Barcode FASTA (pipeline: `--barcodes`) | `assets/barcodes.384.fa` |
 | `-a` | Barcode arrangement (pipeline: `--arrangement_toml`) | `assets/arrangement.toml` |
 
-The input type (FASTQ or BAM) is detected automatically. Only files directly inside the input folder are used, not files in sub-folders. `-b` and `-a` are only needed for a different barcode set; pass both together.
+`-b` and `-a` are only needed for a different barcode set; pass both together.
 
 **Examples:**
 ```bash

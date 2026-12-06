@@ -23,10 +23,6 @@ OUTDIR="demux_out"
 # Number of threads
 THREADS=4
 
-# Optional (defaults match the ConstruX-demux pipeline)
-MIN_LENGTH=150        # minimum read length in bp
-ERROR_RATE=0.106      # maximum error rate for ME/P5 detection
-
 # Conda environment with dorado, cutadapt, python3, samtools
 # (created by setup_conda_env.sh; leave empty if the tools are already on your PATH)
 CONDA_ENV="construx-demux-nf"
@@ -39,7 +35,7 @@ SCRIPT_DIR="/path/to/ConstruX-demux/standalone"
 set -euo pipefail
 
 # KEY=value arguments override the settings above
-SETTINGS="INPUT OUTDIR THREADS MIN_LENGTH ERROR_RATE CONDA_ENV SCRIPT_DIR"
+SETTINGS="INPUT OUTDIR THREADS CONDA_ENV SCRIPT_DIR"
 for arg in "$@"; do
     key="${arg%%=*}"
     if [[ "$arg" != *=* || " $SETTINGS " != *" $key "* ]]; then
@@ -78,9 +74,9 @@ if [[ -n "$CONDA_ENV" ]]; then
     fi
 fi
 
+# Filtering and barcode settings keep the script's validated defaults
+# (same as the pipeline). See "Advanced options" in standalone/README.md.
 bash "$SCRIPT_DIR/construx_demux_standalone.sh" \
     -i "$INPUT" \
     -o "$OUTDIR" \
-    -t "$THREADS" \
-    -l "$MIN_LENGTH" \
-    -e "$ERROR_RATE"
+    -t "$THREADS"
