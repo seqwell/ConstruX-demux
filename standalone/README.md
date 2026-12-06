@@ -234,6 +234,7 @@ The rows, labels and rules are the same as in the pipeline's demux report (`bin/
 
 - **FASTQ input:** each read keeps its ID, and the original MinKNOW information is added as tab-separated SAM tags, e.g.
   `@ab3adcb8-…  RG:Z:<run ID>  ch:i:100  st:Z:<start time>  fn:Z:<flow cell>  …  bv:Z:<basecall model>`
+- **Modified-base calls** (`MM`/`ML` tags) are only carried through with BAM input; any in a FASTQ header are left out, because their positions no longer match the reads after the barcode is trimmed.
 - **BAM input:** the FASTQ keeps the main tags (`qs`, `ch`, `rn`, `st`, `RG`, `fn`, `BC`, and `MM`/`ML` if present) but not the large signal move table. The filtered BAM in `demuxed_bam/` keeps every tag.
 
 ---

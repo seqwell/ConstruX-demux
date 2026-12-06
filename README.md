@@ -134,7 +134,7 @@ For a large single file with `--split_n 1`, the check reads the whole file befor
 
 1. **EXTRACT_HEADER**: Runs `extract_fastq_tags.py` **before** demultiplexing, per input file or per chunk, to save the read header information that Dorado demux strips. It reads two header formats:
    - **MinKNOW `key=value` headers**: converted to SAM-format tags: `ch`→`ch:i`, `read`→`rn:i`, `start_time`→`st:Z`, `flow_cell_id`→`fn:Z`, `runid`→`RG:Z`, `barcode`→`BC:Z`, `barcode_score`→`bs:i`, `protocol_group_id`→`px:Z`, `sample_id`→`si:Z`, `parent_read_id`→`pi:Z`, and `basecall_model_version_id`→`bv:Z`. Fields not in this map are dropped.
-   - **Headers already in SAM-tag form** (e.g. FASTQ written by `dorado basecaller --emit-fastq`): all tags are kept, except raw-signal tags such as the move table (`mv`), which are left out as in BAM_TO_FASTQ.
+   - **Headers already in SAM-tag form** (e.g. FASTQ written by `dorado basecaller --emit-fastq`): all tags are kept, except raw-signal tags such as the move table (`mv`), which are left out as in BAM_TO_FASTQ, and modified-base tags (`MM`, `ML`, `MN`). Their positions are counted from the start of the read, and Dorado trims the barcode after this step, so restored tags would point at the wrong bases.
 
    Accepts gzipped or uncompressed FASTQ (detected from file contents, not the extension). Writes a UUID-keyed TSV (`<sample>.uuid_tags.tsv`) that REHEADER_READS uses to restore these tags after demultiplexing.
    
@@ -142,7 +142,7 @@ For a large single file with `--split_n 1`, the check reads the whole file befor
 
 3. **COMBINE_BARCODES**: Merges per-barcode FASTQ files from multiple demux directories into one gzipped FASTQ per barcode.
 
-4. **REHEADER_READS**: Restores ONT header metadata as SAM-format tags in each per-barcode FASTQ, by joining on read UUID against the TSVs from EXTRACT_HEADER. The tags are tab-separated after the read ID, as in `samtools fastq -T` output: `@<uuid>\tch:i:123\trn:i:456\tst:Z:...\tRG:Z:...`. The MinKNOW header fields are restored in SAM tag format rather than in their original `key=value` form (e.g. ch=48 becomes ch:i:48, runid=… becomes RG:Z:…). For MinKNOW headers, only the 11 fields listed in bin/extract_fastq_tags.py are kept; headers already in SAM-tag form keep all tags except raw-signal tags (see EXTRACT_HEADER). Only the tags for reads in that barcode are loaded, so memory scales with the barcode's read count rather than with the whole run.
+4. **REHEADER_READS**: Restores ONT header metadata as SAM-format tags in each per-barcode FASTQ, by joining on read UUID against the TSVs from EXTRACT_HEADER. The tags are tab-separated after the read ID, as in `samtools fastq -T` output: `@<uuid>\tch:i:123\trn:i:456\tst:Z:...\tRG:Z:...`. The MinKNOW header fields are restored in SAM tag format rather than in their original `key=value` form (e.g. ch=48 becomes ch:i:48, runid=… becomes RG:Z:…). For MinKNOW headers, only the 11 fields listed in bin/extract_fastq_tags.py are kept; headers already in SAM-tag form keep all tags except raw-signal and modified-base tags (see EXTRACT_HEADER). Only the tags for reads in that barcode are loaded, so memory scales with the barcode's read count rather than with the whole run.
 
 5. **CUTADAPT_FILTER**: Two-step read filtering on the reheadered FASTQ (same logic as BAM branch). No BAM files are created for FASTQ input.
 
@@ -551,6 +551,7 @@ If a run fails and you need help, send the whole `pipeline_info/` folder.
 
 - **BAM input** demuxes directly as BAM, converts to FASTQ for the Cutadapt length and ME/P5 checks, then filters the original demux BAM by the read IDs that pass these checks. This keeps the final BAM consistent with the FASTQ output — reads removed by Cutadapt (too short, ME/P5-tagged) are also removed from the BAM. The FASTQ output carries a selected set of tags (see BAM_TO_FASTQ); the BAM output keeps every tag Dorado wrote, including the move table and modified-base calls, for tools that need them.
 - **FASTQ input** extracts read headers *before* demuxing so that ONT header metadata can be restored as SAM-format tags after Dorado strips it during demux. No BAM files are produced in this mode.
+- **Modified-base calls** (e.g. 5mC methylation, `MM`/`ML` tags) are only carried through with **BAM input**: Dorado adjusts them when it trims the barcode, and both the BAM and FASTQ outputs keep them. FASTQ from MinKNOW or Dorado does not contain modified-base calls, and any `MM`/`ML` tags in a FASTQ header are left out (see EXTRACT_HEADER).
 - The FASTQ-internal processing approach (converting BAM→FASTQ before Cutadapt) avoids reliance on Cutadapt's unreliable BAM support for unaligned ONT reads.
 - Barcode ID matching throughout the pipeline is keyed on the bare barcode label (e.g. `barcode001`), stripped of any filename suffixes, to ensure consistent joins between modules.
 

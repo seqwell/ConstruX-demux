@@ -11,11 +11,14 @@ Input may be gzipped or plain FASTQ (detected by magic bytes, not extension).
 Dorado FASTQ header format:
   @<uuid> runid=X read=N ch=N start_time=T flow_cell_id=X ...
 
-Output TSV (one line per read):
-  <uuid>\t <tag> <tag> ...      e.g.  <uuid>\t ch:i:123 rn:i:456 RG:Z:...
+Output TSV (one line per read), tab-separated:
+  <uuid>\t\t<tag>\t<tag>...     e.g.  <uuid>\t\tch:i:123\trn:i:456\tRG:Z:...
+reheader_reads.py appends everything after the first tab to the read ID, so
+the restored header is  @<uuid>\t<tag>\t<tag>...  (as samtools fastq -T writes).
 
 key=value headers: only fields listed in FIELD_MAP are kept.
-SAM-tag headers (TAG:TYPE:VALUE): all tags are kept except raw-signal tags (SIGNAL_TAGS).
+SAM-tag headers (TAG:TYPE:VALUE): all tags are kept except raw-signal tags
+(SIGNAL_TAGS) and modified-base tags (MODBASE_TAGS).
 """
 import gzip, re, sys, shutil, subprocess
 
@@ -43,6 +46,13 @@ FIELD_MAP = {
 # except raw-signal tags: large and not useful in FASTQ (as in BAM_TO_FASTQ).
 SAM_TAG = re.compile(r'^[A-Za-z][A-Za-z0-9]:[AifZHB]:')
 SIGNAL_TAGS = {'mv', 'ns', 'ts', 'sm', 'sd', 'sv', 'du', 'dx', 'bi', 'mx'}
+# Modified-base tags give positions counted from the start of the read. Dorado
+# demux trims the barcode from FASTQ reads after this script runs, so restored
+# MM/ML would point at the wrong bases (and MN would no longer match the read
+# length). Leave them out; modified-base calls are carried through with BAM
+# input, where Dorado adjusts them when trimming.
+MODBASE_TAGS = {'MM', 'ML', 'MN'}
+DROP_TAGS = SIGNAL_TAGS | MODBASE_TAGS
 
 def open_fastq(path):
     # detect gzip by magic bytes, not extension
@@ -78,7 +88,7 @@ with open(out_path, 'w') as out:
         sam_tags = []
         for field in parts[1:]:
             if SAM_TAG.match(field):
-                if field[:2] not in SIGNAL_TAGS:
+                if field[:2] not in DROP_TAGS:
                     sam_tags.append(field)
                 continue
             if '=' not in field:
@@ -96,7 +106,7 @@ with open(out_path, 'w') as out:
             else:
                 sam_tags.append(f"{sam_key}:Z:{v}")
         tags_str = '\t'.join(sam_tags)
-        # Same leading-space-after-tab convention as extract_bam_tags.py
+        # empty second column: reheader_reads.py appends "\t<tags>" to the read ID
         out.write(f"{uuid}\t\t{tags_str}\n")
         written += 1
 
