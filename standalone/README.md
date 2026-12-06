@@ -24,6 +24,7 @@ ConstruX-demux/
 │   ├── construx_demux_standalone.sh   # the script
 │   ├── run.sh                     # launcher: settings in the file or as KEY=value
 │   ├── test.sh                    # runs the script on test_data/
+│   ├── setup_conda_env_standalone.sh   # minimal conda environment (Option B)
 │   └── README.md
 ├── bin/                           # shared with the pipeline:
 │   ├── extract_fastq_tags.py      #   saves the MinKNOW header fields
@@ -55,33 +56,18 @@ This creates the `construx-demux-nf` environment from `environment.yml` and adds
 
 ### Option B: a minimal environment
 
-If you only need the standalone script:
+If you only need the standalone script, `setup_conda_env_standalone.sh` creates a smaller environment, `construx-demux`, with only Python 3.12, cutadapt 5.0 and samtools 1.21, and adds Dorado 2.1.1 for your system (macOS Apple Silicon, Linux x86-64 or arm64). From the repository folder:
 
 ```bash
-conda create -n construx-demux -c conda-forge -c bioconda python=3.12 cutadapt=5.0 samtools=1.21
+bash standalone/setup_conda_env_standalone.sh
 conda activate construx-demux
 ```
 
-Keep `python=3.12`: on Apple Silicon Macs, conda cannot find cutadapt 5.0 for newer Python versions. Then add Dorado, which is not available through conda:
+It ends by printing the version of every tool. Running it again is safe: an existing environment and Dorado installation are kept. A different environment name can be given as an argument, e.g. `bash standalone/setup_conda_env_standalone.sh my_env`.
 
-```bash
-mkdir -p "$CONDA_PREFIX/opt" && cd "$CONDA_PREFIX/opt"
+If the Dorado download fails (for example because the link changed), copy the link for your system from the [Dorado README](https://github.com/nanoporetech/dorado) and run `DORADO_URL=<link> bash standalone/setup_conda_env_standalone.sh`. Demultiplexing does not need a GPU or basecalling models.
 
-# macOS (Apple Silicon)
-curl -LO https://cdn.oxfordnanoportal.com/software/analysis/dorado-2.1.1-osx-arm64.zip
-unzip -q dorado-2.1.1-osx-arm64.zip && rm dorado-2.1.1-osx-arm64.zip
-xattr -dr com.apple.quarantine dorado-2.1.1-osx-arm64
-ln -sf "$CONDA_PREFIX/opt/dorado-2.1.1-osx-arm64/bin/dorado" "$CONDA_PREFIX/bin/dorado"
-
-# Linux (x86-64)
-curl -LO https://cdn.oxfordnanoportal.com/software/analysis/dorado-2.1.1-linux-x64.tar.gz
-tar -xzf dorado-2.1.1-linux-x64.tar.gz && rm dorado-2.1.1-linux-x64.tar.gz
-ln -sf "$CONDA_PREFIX/opt/dorado-2.1.1-linux-x64/bin/dorado" "$CONDA_PREFIX/bin/dorado"
-
-cd -
-```
-
-Run only the block for your system. If a download fails, copy the exact link for your system from the Installation section of the [Dorado README](https://github.com/nanoporetech/dorado). Demultiplexing does not need a GPU or basecalling models.
+With this environment, use `CONDA_ENV=construx-demux` with `run.sh` (its default is `construx-demux-nf`).
 
 ### Check the installation
 

@@ -461,7 +461,7 @@ nextflow run main.nf \
 
 For computers where Nextflow, Docker or Singularity are not available or not wanted, the standalone script `standalone/construx_demux_standalone.sh` runs the same core steps in a single shell script: Dorado demux with the seqWell 384 barcodes, combining per barcode, the two **CUTADAPT_FILTER** steps (length filter, then ME/P5-tagged reads set aside) and the demux report. It uses the same `bin/` helper scripts, `assets/` barcode files and default settings as the pipeline, so it gives the same per-barcode read counts.
 
-It needs `dorado` 2.1.1, `cutadapt`, `python3` and, for BAM input, `samtools` on the PATH, for example from the conda environment created by `setup_conda_env.sh` (see [Running without Docker](#running-without-docker-conda)):
+It needs `dorado` 2.1.1, `cutadapt`, `python3` and, for BAM input, `samtools` on the PATH, for example from the conda environment created by `setup_conda_env.sh` (see [Running without Docker](#running-without-docker-conda)), or from the smaller environment created by `standalone/setup_conda_env_standalone.sh`:
 
 ```bash
 conda activate construx-demux-nf
