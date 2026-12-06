@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # run.sh - launcher for construx_demux_standalone.sh
 #
-# 1. Copy this file next to your data, e.g.
-#      cp /path/to/ConstruX-demux/standalone/run.sh my_run.sh
-# 2. Edit the settings below (at least INPUT, OUTDIR and SCRIPT_DIR).
-# 3. Run:  bash my_run.sh
+# Either edit the settings below and run it:
+#   cp /path/to/ConstruX-demux/standalone/run.sh my_run.sh
+#   (edit INPUT, OUTDIR and SCRIPT_DIR in my_run.sh)
+#   bash my_run.sh
+#
+# or give any setting as KEY=value on the command line; these override
+# the values in the file:
+#   bash run.sh INPUT=fastq_pass OUTDIR=demux_out \
+#       SCRIPT_DIR=/path/to/ConstruX-demux/standalone THREADS=8
 
 # ======================= EDIT THESE SETTINGS =======================
 
@@ -33,8 +38,22 @@ SCRIPT_DIR="/path/to/ConstruX-demux/standalone"
 
 set -euo pipefail
 
+# KEY=value arguments override the settings above
+SETTINGS="INPUT OUTDIR THREADS MIN_LENGTH ERROR_RATE CONDA_ENV SCRIPT_DIR"
+for arg in "$@"; do
+    key="${arg%%=*}"
+    if [[ "$arg" != *=* || " $SETTINGS " != *" $key "* ]]; then
+        echo "ERROR: unknown argument '$arg'" >&2
+        echo "       use KEY=value with KEY one of: $SETTINGS" >&2
+        [[ "$key" == "OUTPUT" ]] && echo "       (did you mean OUTDIR?)" >&2
+        exit 1
+    fi
+    printf -v "$key" '%s' "${arg#*=}"
+done
+
 if [[ "$INPUT" == /path/to/* || "$SCRIPT_DIR" == /path/to/* ]]; then
-    echo "ERROR: edit INPUT, OUTDIR and SCRIPT_DIR at the top of $0 first" >&2
+    echo "ERROR: set INPUT and SCRIPT_DIR, either at the top of $0 or as" >&2
+    echo "       KEY=value arguments, e.g.  bash $0 INPUT=fastq_pass SCRIPT_DIR=/path/to/ConstruX-demux/standalone" >&2
     exit 1
 fi
 if [[ ! -f "$SCRIPT_DIR/construx_demux_standalone.sh" ]]; then

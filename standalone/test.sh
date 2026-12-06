@@ -23,5 +23,5 @@ echo "=== Test 2/2: BAM input ($DATA/bam_pass)"
 bash "$HERE/construx_demux_standalone.sh" -i "$DATA/bam_pass" -o test_out_bam -t "$THREADS"
 echo
 echo "=== Both tests finished"
-echo "FASTQ: test_out_fastq/demux_report.csv  ($(ls test_out_fastq/clean/*.fastq.gz | wc -l | tr -d ' ') clean FASTQ files)"
-echo "BAM:   test_out_bam/demux_report.csv    ($(ls test_out_bam/clean/*.bam | wc -l | tr -d ' ') filtered BAM files)"
+echo "FASTQ: test_out_fastq/demux_report.csv  ($(ls test_out_fastq/demuxed_fastq/*/*.seqWell.fastq.gz | wc -l | tr -d ' ') barcode FASTQ files)"
+echo "BAM:   test_out_bam/demux_report.csv    ($(ls test_out_bam/demuxed_bam/*/*.seqWell.bam | wc -l | tr -d ' ') barcode BAM files)"

@@ -482,7 +482,7 @@ bash /path/to/ConstruX-demux/standalone/construx_demux_standalone.sh \
 
 The input type (FASTQ or BAM) is detected automatically. `standalone/run.sh` is a launcher for users who prefer to edit settings in a file rather than type options; unlike the script, it can be copied next to your data, since its `SCRIPT_DIR` setting points back to `standalone/`.
 
-The demux report has the same rows and rules as the pipeline's, including the "Other Barcodes" line. Compared with the pipeline, the script does not run the input checks, splitting, read-length plots or NanoStat/MultiQC reports, and writes a simpler output layout (`clean/`, `me_p5_tagged/`, `demux_report.csv`). Tasks run one after another on one computer, so it is best suited to a single MinKNOW run. Installation, options, outputs and troubleshooting are described in [standalone/README.md](standalone/README.md).
+The demux report has the same rows and rules as the pipeline's, including the "Other Barcodes" line. Its output uses the pipeline's folder and file names (`demuxed_fastq/`, `demuxed_bam/` for BAM input, `other/ME_tagged_fastq/`, `barcodeNNN.seqWell.fastq.gz`), plus `demux_report.csv`. Compared with the pipeline, the script does not run the input checks, splitting, read-length plots or NanoStat/MultiQC reports, or write the flat copies of the demuxed files. Tasks run one after another on one computer, so it is best suited to a single MinKNOW run. Installation, options, outputs and troubleshooting are described in [standalone/README.md](standalone/README.md).
 
 ## Expected Outputs
 

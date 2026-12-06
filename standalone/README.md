@@ -22,7 +22,7 @@ The pipeline additionally checks inputs, splits large files, and makes read-leng
 ConstruX-demux/
 ├── standalone/
 │   ├── construx_demux_standalone.sh   # the script
-│   ├── run.sh                     # launcher: edit the settings, then run
+│   ├── run.sh                     # launcher: settings in the file or as KEY=value
 │   ├── test.sh                    # runs the script on test_data/
 │   └── README.md
 ├── bin/                           # shared with the pipeline:
@@ -103,8 +103,8 @@ This demultiplexes `test_data/fastq_pass` and `test_data/bam_pass` and writes `t
 
 ```
 === Both tests finished
-FASTQ: test_out_fastq/demux_report.csv  (... clean FASTQ files)
-BAM:   test_out_bam/demux_report.csv    (... filtered BAM files)
+FASTQ: test_out_fastq/demux_report.csv  (... barcode FASTQ files)
+BAM:   test_out_bam/demux_report.csv    (... barcode BAM files)
 ```
 
 To run the test again, delete `test_out_fastq/` and `test_out_bam/` first. An optional number sets the threads, e.g. `bash standalone/test.sh 8`.
@@ -124,13 +124,23 @@ bash /path/to/ConstruX-demux/standalone/construx_demux_standalone.sh \
 # results: /path/to/my_run/demux_out/
 ```
 
-**With the launcher**, if you prefer not to type options: copy `run.sh` next to your data, edit the settings at its top (`INPUT`, `OUTDIR`, `SCRIPT_DIR`, and optionally `THREADS`, `CONDA_ENV`), then run it. It activates the conda environment for you.
+**With the launcher** (`run.sh`), if you prefer named settings to options. It activates the conda environment for you. Either copy it next to your data and edit the settings at its top (`INPUT`, `OUTDIR`, `SCRIPT_DIR`, and optionally `THREADS`, `MIN_LENGTH`, `ERROR_RATE`, `CONDA_ENV`):
 
 ```bash
 cp /path/to/ConstruX-demux/standalone/run.sh my_run.sh
 # edit my_run.sh
 bash my_run.sh
 ```
+
+or give the settings as `KEY=value` arguments, which override the values in the file:
+
+```bash
+bash /path/to/ConstruX-demux/standalone/run.sh \
+    INPUT=fastq_pass OUTDIR=demux_out \
+    SCRIPT_DIR=/path/to/ConstruX-demux/standalone THREADS=8
+```
+
+`CONDA_ENV` defaults to `construx-demux-nf`; use `CONDA_ENV=construx-demux` for the Option B environment, or `CONDA_ENV=` if the tools are already on your PATH.
 
 | Option | Meaning | Default |
 |---|---|---|
@@ -166,21 +176,28 @@ The output folder is created where you run the command (or at the path you give)
 
 ```
 demux_out/
-├── demux_report.csv            # read counts and rates (see below)
-├── clean/                      # the reads to use
-│   ├── barcode001.fastq.gz
-│   ├── barcode001.bam          # BAM input only: filtered BAM (+ .bam.bai index)
+├── demux_report.csv                        # read counts and rates (see below)
+├── demuxed_fastq/                          # the reads to use
+│   ├── barcode001/
+│   │   └── barcode001.seqWell.fastq.gz
 │   ├── ...
-│   └── unclassified.fastq.gz   # reads without an identified barcode
-├── me_p5_tagged/               # reads set aside because they contain ME or P5
-├── combined/                   # intermediate: all reads per barcode, before filtering
-├── dorado/                     # intermediate: Dorado's raw output
-└── logs/                       # logs of each tool, for troubleshooting
+│   └── unknown.fastq.gz                    # reads without an identified barcode
+├── demuxed_bam/                            # BAM input only: filtered BAMs, all tags kept
+│   ├── barcode001/
+│   │   ├── barcode001.seqWell.bam
+│   │   └── barcode001.seqWell.bam.bai
+│   └── ...
+├── other/
+│   └── ME_tagged_fastq/                    # set aside because they contain ME or P5
+│       ├── barcode001.ME.tagged.fastq.gz
+│       └── ...
+├── intermediate/                           # Dorado output and combined reads; can be deleted
+└── logs/                                   # logs of each tool, for troubleshooting
 ```
 
-**Use the files in `clean/`.** Barcodes with no reads left after filtering have no file. `combined/` and `dorado/` can be deleted once you have checked the results.
+**Use the files in `demuxed_fastq/`** (and `demuxed_bam/` for BAM input). Barcodes with no reads left after filtering have no folder. `intermediate/` can be deleted once you have checked the results.
 
-The layout is simpler than the pipeline's: `clean/` corresponds to the pipeline's `demuxed_fastq_flat/` (and `demuxed_bam_flat/`), `me_p5_tagged/` to `other/ME_tagged_fastq/`, and the files are named `barcodeNNN.fastq.gz` rather than `barcodeNNN.seqWell.fastq.gz`.
+The folder and file names are the same as the pipeline's, so downstream scripts work on either output. The pipeline also writes flat copies (`demuxed_fastq_flat/`, `demuxed_bam_flat/`) and read-length and MultiQC reports; the script does not.
 
 ### The demux report
 
@@ -208,13 +225,13 @@ barcode001,52,1.34%,1.16%
 | Total Reads | reads of at least `-l` bp; the base for all percentages |
 | Total Demuxed Reads | clean reads assigned to a barcode, excluding Other Barcodes; the percentage is the **demux rate** |
 | ME/P5-tagged Reads | reads with a barcode that were set aside because they contain an adapter |
-| Unclassified Reads without ME/P5 | reads without an identified barcode (`clean/unclassified.fastq.gz`) |
-| Unclassified ME/P5-tagged Reads | reads without an identified barcode that contain an adapter (`me_p5_tagged/unclassified.fastq.gz`) |
+| Unclassified Reads without ME/P5 | reads without an identified barcode (`demuxed_fastq/unknown.fastq.gz`) |
+| Unclassified ME/P5-tagged Reads | reads without an identified barcode that contain an adapter (`other/ME_tagged_fastq/unclassified.ME.tagged.fastq.gz`) |
 | Other Barcodes | clean reads in barcodes with fewer than 10% of the average barcode read count (see below) |
 | Percent_of_Total_Demuxed | the barcode's share of Total Demuxed Reads |
 | Percent_of_Total | the barcode's share of Total Reads |
 
-**Other Barcodes.** The average is taken over all barcodes that have clean reads (whole numbers, rounded down), and a barcode with fewer clean reads than one tenth of it is counted on this line instead of in the table and in Total Demuxed Reads. These are usually barcodes that were not used in the pool. Their reads are still in `clean/`, so check the table against your sample sheet before using a file.
+**Other Barcodes.** The average is taken over all barcodes that have clean reads (whole numbers, rounded down), and a barcode with fewer clean reads than one tenth of it is counted on this line instead of in the table and in Total Demuxed Reads. These are usually barcodes that were not used in the pool. Their reads are still in `demuxed_fastq/`, so check the table against your sample sheet before using a file.
 
 The rows, labels and rules are the same as in the pipeline's demux report (`bin/summarize_barcodes.sh`), so the numbers can be compared directly. The script adds the first two lines and the `Percent_of_Total` column; its `Percent_of_Total_Demuxed` is the column the pipeline calls `Percent_of_Total`.
 
@@ -222,7 +239,7 @@ The rows, labels and rules are the same as in the pipeline's demux report (`bin/
 
 - **FASTQ input:** each read keeps its ID, and the original MinKNOW information is added as tab-separated SAM tags, e.g.
   `@ab3adcb8-…  RG:Z:<run ID>  ch:i:100  st:Z:<start time>  fn:Z:<flow cell>  …  bv:Z:<basecall model>`
-- **BAM input:** the FASTQ keeps the main tags (`qs`, `ch`, `rn`, `st`, `RG`, `fn`, `BC`, and `MM`/`ML` if present) but not the large signal move table. The filtered BAM in `clean/` keeps every tag.
+- **BAM input:** the FASTQ keeps the main tags (`qs`, `ch`, `rn`, `st`, `RG`, `fn`, `BC`, and `MM`/`ML` if present) but not the large signal move table. The filtered BAM in `demuxed_bam/` keeps every tag.
 
 ---
 
@@ -236,6 +253,7 @@ The rows, labels and rules are the same as in the pipeline's demux report (`bin/
 | `ERROR: ... already contains results` | Choose a new `-o`, or delete the old output folder. |
 | `ERROR: barcode FASTA not found` / `arrangement TOML not found` | Run the script from the `standalone/` folder of the repository (it uses `../assets/`), or pass `-b` and `-a`. |
 | `ERROR: .../bin/... not found` | Same: the script uses the repository's `bin/` folder, so it cannot be copied out on its own. |
-| `ERROR: edit INPUT, OUTDIR and SCRIPT_DIR ...` (run.sh) | Edit the settings at the top of your copy of `run.sh`. |
+| `ERROR: set INPUT and SCRIPT_DIR ...` (run.sh) | Edit the settings at the top of your copy of `run.sh`, or give them as `KEY=value` arguments. |
+| `ERROR: unknown argument ...` (run.sh) | Use `KEY=value` with one of the setting names listed in the message (e.g. `OUTDIR`, not `OUTPUT`). |
 | `ERROR: Dorado produced no output files` | See `logs/dorado.log`; often a wrong barcode or arrangement file. |
 | Very low demux rate | Check that the data are seqWell ConstruX libraries basecalled with hac or sup, and that `-b` / `-a` (if given) are a matching pair. |

@@ -15,6 +15,14 @@
 # BAM input: also writes filtered per-barcode BAMs (clean reads only, all BAM
 #   tags kept). The FASTQs keep selected tags only (no move table).
 #
+# Output (same folder and file names as the pipeline):
+#   <outdir>/demux_report.csv
+#   <outdir>/demuxed_fastq/barcodeNNN/barcodeNNN.seqWell.fastq.gz, unknown.fastq.gz
+#   <outdir>/demuxed_bam/barcodeNNN/barcodeNNN.seqWell.bam(.bai)   BAM input only
+#   <outdir>/other/ME_tagged_fastq/*.ME.tagged.fastq.gz            set aside
+#   <outdir>/intermediate/   Dorado output and combined reads; can be deleted
+#   <outdir>/logs/
+#
 # Not included (pipeline only): input checks, splitting, read-length plots,
 #   NanoStat/MultiQC.
 #
@@ -30,7 +38,7 @@
 
 set -euo pipefail
 
-usage() { sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
 # This script lives in <repo>/standalone/ and shares bin/ and assets/ with the pipeline
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -82,7 +90,8 @@ if [[ $MODE == fastq ]]; then
     done
 fi
 
-mkdir -p "$OUT"/{dorado,combined,clean,me_p5_tagged,logs}
+mkdir -p "$OUT"/{intermediate/dorado,intermediate/combined,demuxed_fastq,other/ME_tagged_fastq,logs}
+[[ $MODE == bam ]] && mkdir -p "$OUT/demuxed_bam"
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 log "input type: $MODE"
 
@@ -115,7 +124,7 @@ dorado demux "$INPUT" \
     --barcode-sequences "$BC" \
     ${emit[@]+"${emit[@]}"} \
     --threads "$THREADS" \
-    --output-dir "$OUT/dorado" \
+    --output-dir "$OUT/intermediate/dorado" \
     2> "$OUT/logs/dorado.log"
 
 # ---------------------------------------------------------------------------
@@ -129,7 +138,7 @@ key_for() {   # barcodeNNN / unclassified / nothing, from file name or folders
     if [[ "$base" =~ [Bb]arcode0*([0-9]+) ]]; then n=$((10#${BASH_REMATCH[1]})); printf 'barcode%03d\n' "$n"; return; fi
     if [[ "$base" == *unclassified* ]]; then echo unclassified; return; fi
     parent=$(dirname "$path")
-    while [[ "$parent" != "." && "$parent" != "/" && "$parent" != "$OUT/dorado" ]]; do
+    while [[ "$parent" != "." && "$parent" != "/" && "$parent" != "$OUT/intermediate/dorado" ]]; do
         comp=$(basename "$parent")
         if [[ "$comp" =~ ^([A-Za-z0-9-]+_)?[Bb]arcode0*([0-9]+)$ ]]; then n=$((10#${BASH_REMATCH[2]})); printf 'barcode%03d\n' "$n"; return; fi
         if [[ "$comp" == unclassified || "$comp" == *_unclassified ]]; then echo unclassified; return; fi
@@ -145,7 +154,7 @@ unassigned=0
 while IFS= read -r f; do
     k=$(key_for "$f")
     if [[ -n "$k" ]]; then echo "$f" >> "$lists/$k.list"; else unassigned=$((unassigned + 1)); echo "WARNING: no barcode for $f" >&2; fi
-done < <(find "$OUT/dorado" -type f "${find_expr[@]}")
+done < <(find "$OUT/intermediate/dorado" -type f "${find_expr[@]}")
 ls "$lists"/*.list > /dev/null 2>&1 || { echo "ERROR: Dorado produced no output files; see $OUT/logs/dorado.log" >&2; exit 1; }
 [[ $unassigned -eq 0 ]] || { echo "ERROR: $unassigned Dorado file(s) could not be assigned to a barcode" >&2; exit 1; }
 
@@ -154,17 +163,17 @@ for list in "$lists"/*.list; do
     if [[ $MODE == fastq ]]; then
         while IFS= read -r f; do
             case "$f" in *.gz) gzip -cd "$f" ;; *) cat "$f" ;; esac
-        done < "$list" | gzip > "$OUT/combined/$k.raw.fastq.gz"
+        done < "$list" | gzip > "$OUT/intermediate/combined/$k.raw.fastq.gz"
         # restore the MinKNOW header fields as SAM tags
-        python3 "$BIN/reheader_reads.py" "$OUT/combined/$k.raw.fastq.gz" "$OUT/combined/$k.fastq.gz" \
+        python3 "$BIN/reheader_reads.py" "$OUT/intermediate/combined/$k.raw.fastq.gz" "$OUT/intermediate/combined/$k.fastq.gz" \
             "$OUT"/logs/tags/*.tsv 2>> "$OUT/logs/reheader.log"
-        rm -f "$OUT/combined/$k.raw.fastq.gz"
+        rm -f "$OUT/intermediate/combined/$k.raw.fastq.gz"
     else
         # merge the barcode's BAMs, then FASTQ with selected tags (no move table)
         files=(); while IFS= read -r f; do files+=("$f"); done < "$list"
-        samtools merge -f -@ "$THREADS" -o "$OUT/combined/$k.bam" "${files[@]}" 2>> "$OUT/logs/samtools.log"
-        samtools fastq -@ "$THREADS" -T qs,ch,rn,st,RG,fn,BC,MM,ML "$OUT/combined/$k.bam" 2>> "$OUT/logs/samtools.log" \
-            | gzip > "$OUT/combined/$k.fastq.gz"
+        samtools merge -f -@ "$THREADS" -o "$OUT/intermediate/combined/$k.bam" "${files[@]}" 2>> "$OUT/logs/samtools.log"
+        samtools fastq -@ "$THREADS" -T qs,ch,rn,st,RG,fn,BC,MM,ML "$OUT/intermediate/combined/$k.bam" 2>> "$OUT/logs/samtools.log" \
+            | gzip > "$OUT/intermediate/combined/$k.fastq.gz"
     fi
 done
 
@@ -174,8 +183,18 @@ done
 # ---------------------------------------------------------------------------
 log "3/4 cutadapt (length >= ${MINLEN} bp, ME/P5 removal, error rate ${ERR})"
 printf 'name\tinput_reads\tafter_length_filter\tme_p5_tagged\tclean\n' > "$OUT/logs/counts.tsv"
-for fq in "$OUT"/combined/*.fastq.gz; do
+for fq in "$OUT"/intermediate/combined/*.fastq.gz; do
     k=$(basename "$fq" .fastq.gz)
+    # pipeline names: barcodeNNN/barcodeNNN.seqWell.fastq.gz; unclassified -> unknown.fastq.gz
+    if [[ $k == unclassified ]]; then
+        clean_fq="$OUT/demuxed_fastq/unknown.fastq.gz"
+        clean_bam="$OUT/demuxed_bam/unknown.bam"
+    else
+        mkdir -p "$OUT/demuxed_fastq/$k"
+        clean_fq="$OUT/demuxed_fastq/$k/$k.seqWell.fastq.gz"
+        clean_bam="$OUT/demuxed_bam/$k/$k.seqWell.bam"
+    fi
+    tagged_fq="$OUT/other/ME_tagged_fastq/$k.ME.tagged.fastq.gz"
     tmp="$OUT/logs/$k.len.fastq.gz"
     cutadapt -j "$THREADS" --minimum-length "$MINLEN" --report=minimal \
         -o "$tmp" "$fq" > "$OUT/logs/$k.step1.txt" 2>> "$OUT/logs/cutadapt.log"
@@ -183,8 +202,8 @@ for fq in "$OUT"/combined/*.fastq.gz; do
         -b AGATGTGTATAAGAGACAG -b CTGTCTCTTATACACATCT \
         -b AATGATACGGCGACCACCGAGATCTACAC -b GTGTAGATCTCGGTGGTCGCCGTATCATT \
         -e "$ERR" -O 19 --action=none --report=minimal \
-        --untrimmed-output "$OUT/clean/$k.fastq.gz" \
-        -o "$OUT/me_p5_tagged/$k.fastq.gz" \
+        --untrimmed-output "$clean_fq" \
+        -o "$tagged_fq" \
         "$tmp" > "$OUT/logs/$k.step2.txt" 2>> "$OUT/logs/cutadapt.log"
     rm -f "$tmp"
     # minimal report, row 2: col2 = in_reads, col7 = out_reads, col8 = w/adapters
@@ -193,16 +212,18 @@ for fq in "$OUT"/combined/*.fastq.gz; do
     tag=$(awk -F'\t' 'NR==2 {print $8}' "$OUT/logs/$k.step2.txt")
     printf '%s\t%s\t%s\t%s\t%s\n' "$k" "$in1" "$out1" "$tag" "$((out1 - tag))" >> "$OUT/logs/counts.tsv"
     # do not keep empty files
-    for f in "$OUT/clean/$k.fastq.gz" "$OUT/me_p5_tagged/$k.fastq.gz"; do
+    for f in "$clean_fq" "$tagged_fq"; do
         [[ "$(gzip -cd "$f" | head -c 1 | wc -c)" -eq 0 ]] && rm -f "$f"
     done
+    [[ -f "$clean_fq" || $k == unclassified ]] || rmdir "$OUT/demuxed_fastq/$k"
     # BAM input: keep only the clean reads in the barcode's BAM (all tags kept)
-    if [[ $MODE == bam && -f "$OUT/clean/$k.fastq.gz" ]]; then
-        gzip -cd "$OUT/clean/$k.fastq.gz" | awk 'NR % 4 == 1 { sub(/^@/, ""); sub(/[ \t].*/, ""); print }' \
+    if [[ $MODE == bam && -f "$clean_fq" ]]; then
+        mkdir -p "$(dirname "$clean_bam")"
+        gzip -cd "$clean_fq" | awk 'NR % 4 == 1 { sub(/^@/, ""); sub(/[ \t].*/, ""); print }' \
             > "$OUT/logs/$k.clean_ids.txt"
         samtools view -@ "$THREADS" -b -N "$OUT/logs/$k.clean_ids.txt" \
-            -o "$OUT/clean/$k.bam" "$OUT/combined/$k.bam" 2>> "$OUT/logs/samtools.log"
-        samtools index "$OUT/clean/$k.bam" 2>> "$OUT/logs/samtools.log"
+            -o "$clean_bam" "$OUT/intermediate/combined/$k.bam" 2>> "$OUT/logs/samtools.log"
+        samtools index "$clean_bam" 2>> "$OUT/logs/samtools.log"
     fi
 done
 
@@ -253,8 +274,7 @@ awk -F'\t' -v minlen="$MINLEN" -v report="$OUT/demux_report.csv" '
 
 log "done: $OUT/demux_report.csv"
 head -n 8 "$OUT/demux_report.csv"
-if [[ $MODE == bam ]]; then
-    echo "Clean per-barcode reads: $OUT/clean/ (FASTQ + filtered BAM)   ME/P5-tagged (removed): $OUT/me_p5_tagged/"
-else
-    echo "Clean per-barcode reads: $OUT/clean/   ME/P5-tagged (removed): $OUT/me_p5_tagged/"
-fi
+echo "Demuxed reads:  $OUT/demuxed_fastq/"
+[[ $MODE == bam ]] && echo "Filtered BAMs:  $OUT/demuxed_bam/"
+echo "Set aside (ME/P5-tagged): $OUT/other/ME_tagged_fastq/"
+echo "Intermediate files (can be deleted): $OUT/intermediate/"
