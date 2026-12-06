@@ -19,6 +19,8 @@ ConstruX-demux demultiplexes Oxford Nanopore data from seqWell **ConstruX** libr
 
 Reads should be basecalled with a **high-accuracy (`hac`) or super-accuracy (`sup`)** model; the pipeline was validated on `hac` data. Data from `fast` models have more basecalling errors in the barcode region, so expect a noticeably lower demux rate and less reliable adapter detection. The model is shown in the read headers or BAM read group (e.g. `..._hac@v5.0.0`) and in MinKNOW's run report.
 
+Use reads basecalled **without barcoding**, the default in Dorado (no `--kit-name`) and in MinKNOW when a kit without barcodes is selected; the pipeline was validated on such data. ConstruX libraries carry seqWell barcodes, which MinKNOW does not recognize. If barcoding was turned on, MinKNOW puts the read files in sub-folders (`fastq_pass/barcode01/`, `fastq_pass/unclassified/`) and may have trimmed reads it matched to an ONT barcode. In that case, basecalling the run again from its POD5 files with barcoding off is recommended (MinKNOW post-run basecalling, or `dorado basecaller` without `--kit-name`).
+
 ## Summary
 
 This Nextflow pipeline demultiplexes ONT data generated with seqWell ConstruX library preparation using Dorado. It accepts either **BAM** or **FASTQ** input (gzipped or uncompressed) and follows a branching processing strategy depending on input type, producing cleaned **FASTQ** output files (and filtered **BAM** output for BAM input) with QC reports.
@@ -96,7 +98,7 @@ Validated on E. coli amplicon pools (96- to 384-plex): crosstalk 0.04–0.18% af
 These steps run in the `CHECK_INPUTS` subworkflow (`subworkflows/check_inputs.nf`); demultiplexing starts only after they pass.
 
 **Start-up checks** run before any task and stop the run immediately with a message that names the problem and the fix:
-- `--input` is missing, does not exist, is empty, or contains no files of the chosen `--data_type` (with a hint such as "Did you mean --data_type bam?" when the other type is found, and a suggested glob when the reads are in sub-folders).
+- `--input` is missing, does not exist, is empty, or contains no files of the chosen `--data_type` (with a hint such as "Did you mean --data_type bam?" when the other type is found, and a suggested glob when the reads are in sub-folders; if those are MinKNOW barcode folders, see [Intended Use](#intended-use) first).
 - File names contain spaces, or two files would get the same sample name (e.g. `sampleA.fastq` and `sampleA.fastq.gz`).
 - `--outdir` is missing or cannot be written (local paths).
 - Invalid option values, e.g. `--data_type fasta` or `--check_inputs maybe`.
@@ -204,7 +206,7 @@ Where the reads are: a directory, a single file, or a quoted glob (e.g. `'run1/*
 - `--data_type bam`: `*.bam`
 - `--data_type fastq`: `*.fastq.gz`, `*.fq.gz`, `*.fastq` or `*.fq` (gzipped and uncompressed files are both accepted)
 
-Supports local paths and AWS S3 URIs. Only files directly inside a directory are used; for reads in sub-folders (e.g. `fastq_pass/barcode01/`), use a glob such as `'fastq_pass/*/*.fastq.gz'`. File names must not contain spaces.
+Supports local paths and AWS S3 URIs. Only files directly inside a directory are used, not files in sub-folders. A glob can select some of the files (e.g. `'fastq_pass/FBD11721_*.fastq.gz'`) or reach files in sub-folders (e.g. `'fastq_pass/*/*.fastq.gz'`). Sub-folders such as `fastq_pass/barcode01/` or `fastq_pass/unclassified/` mean MinKNOW barcoding was on; basecalling again with barcoding off is recommended (see [Intended Use](#intended-use)). File names must not contain spaces.
 
 #### `--data_type`
 Specifies the input file format. Must be either `bam` or `fastq`.
