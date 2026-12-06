@@ -14,9 +14,10 @@ Dorado FASTQ header format:
 Output TSV (one line per read):
   <uuid>\t <tag> <tag> ...      e.g.  <uuid>\t ch:i:123 rn:i:456 RG:Z:...
 
-Only fields listed in FIELD_MAP are kept; all others are dropped.
+key=value headers: only fields listed in FIELD_MAP are kept.
+SAM-tag headers (TAG:TYPE:VALUE): all tags are kept except raw-signal tags (SIGNAL_TAGS).
 """
-import gzip, sys, shutil, subprocess
+import gzip, re, sys, shutil, subprocess
 
 fastq_path = sys.argv[1]
 out_path   = sys.argv[2]
@@ -36,6 +37,12 @@ FIELD_MAP = {
     'parent_read_id':          ('pi', 'Z'),   # parent read UUID
     'basecall_model_version_id': ('bv', 'Z'), # basecall model version
 }
+
+# Headers already in SAM-tag form (TAG:TYPE:VALUE, e.g. FASTQ written by
+# `dorado basecaller --emit-fastq` or `samtools fastq -T`) are kept as tags,
+# except raw-signal tags: large and not useful in FASTQ (as in BAM_TO_FASTQ).
+SAM_TAG = re.compile(r'^[A-Za-z][A-Za-z0-9]:[AifZHB]:')
+SIGNAL_TAGS = {'mv', 'ns', 'ts', 'sm', 'sd', 'sv', 'du', 'dx', 'bi', 'mx'}
 
 def open_fastq(path):
     # detect gzip by magic bytes, not extension
@@ -70,6 +77,10 @@ with open(out_path, 'w') as out:
         uuid = parts[0]
         sam_tags = []
         for field in parts[1:]:
+            if SAM_TAG.match(field):
+                if field[:2] not in SIGNAL_TAGS:
+                    sam_tags.append(field)
+                continue
             if '=' not in field:
                 continue
             k, _, v = field.partition('=')
@@ -84,9 +95,9 @@ with open(out_path, 'w') as out:
                     sam_tags.append(f"{sam_key}:Z:{v}")
             else:
                 sam_tags.append(f"{sam_key}:Z:{v}")
-        tags_str = ' '.join(sam_tags)
+        tags_str = '\t'.join(sam_tags)
         # Same leading-space-after-tab convention as extract_bam_tags.py
-        out.write(f"{uuid}\t {tags_str}\n")
+        out.write(f"{uuid}\t\t{tags_str}\n")
         written += 1
 
 if proc:

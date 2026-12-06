@@ -5,7 +5,7 @@ output:
 ---
 # ConstruX-demux
 
-Demultiplexing pipeline for seqWell ConstruX ONT libraries (plasmid and amplicon).
+Demultiplexing pipeline for seqWell ConstruX ONT libraries (plasmid and amplicon). A standalone script that runs without Nextflow or containers is in [`standalone/`](#standalone-script-no-nextflow-no-containers).
 
 
 [![Nextflow Workflow Tests](https://github.com/seqwell/ConstruX-demux/actions/workflows/nextflow-ci.yml/badge.svg?branch=main)](https://github.com/seqwell/ConstruX-demux/actions/workflows/nextflow-ci.yml?query=branch%3Amain)
@@ -15,7 +15,9 @@ Demultiplexing pipeline for seqWell ConstruX ONT libraries (plasmid and amplicon
 
 ## Intended Use
 
-ConstruX-demux demultiplexes Oxford Nanopore data from seqWell **ConstruX** libraries of **plasmids and amplicons**, barcoded with the seqWell 384 barcode set. It starts from basecalled ONT reads in FASTQ or unaligned BAM format, typically MinKNOW's `fastq_pass` / `bam_pass` folders, or the output of Dorado basecalling run separately. It has been tested with MinKNOW output. It delivers clean per-barcode reads for downstream analysis such as plasmid assembly or amplicon sequence verification.
+ConstruX-demux demultiplexes Oxford Nanopore data from seqWell **ConstruX** libraries of **plasmids and amplicons**, barcoded with the seqWell 384 barcode set. It starts from basecalled ONT reads in FASTQ or unaligned BAM format, typically MinKNOW's `fastq_pass` / `bam_pass` folders, or the output of Dorado basecalling run separately, and delivers clean per-barcode reads for downstream analysis such as plasmid assembly or amplicon sequence verification. It has been tested with MinKNOW output.
+
+Reads should be basecalled with a **high-accuracy (`hac`) or super-accuracy (`sup`)** model; the pipeline was validated on `hac` data. Data from `fast` models have more basecalling errors in the barcode region, so expect a noticeably lower demux rate and less reliable adapter detection. The model is shown in the read headers or BAM read group (e.g. `..._hac@v5.0.0`) and in MinKNOW's run report.
 
 ## Summary
 
@@ -118,7 +120,7 @@ For a large single file with `--split_n 1`, the check reads the whole file befor
 
 2. **COMBINE_BARCODES_BAM**: Merges per-barcode BAM files from multiple demux directories into one BAM per barcode.
 
-3. **BAM_TO_FASTQ**: Converts each per-barcode demuxed BAM to FASTQ using samtools. This FASTQ is used as input to Cutadapt. No header extraction step is needed for BAM input.
+3. **BAM_TO_FASTQ**: Converts each per-barcode demuxed BAM to FASTQ using samtools. This FASTQ is used as input to Cutadapt. The FASTQ headers keep a selected set of BAM tags: `qs` (mean quality), `ch` (channel), `rn` (read number), `st` (start time), `RG` (read group: run, basecall model and barcode), `fn` (source file), `BC` (barcode), and `MM`/`ML` (modified-base calls) when present. Raw-signal tags such as the move table (`mv`) are left out, because they would make the FASTQ files much larger. No header extraction step is needed for BAM input.
 
 4. **CUTADAPT_FILTER**: Two-step read filtering on the converted FASTQ:
    - Step 1: Drops reads shorter than [`--length_filter`](#--length_filter). (Dorado has already trimmed the barcode and its flanking adapter sequences.)
@@ -128,13 +130,17 @@ For a large single file with `--split_n 1`, the check reads the whole file befor
 
 ### FASTQ Input Steps
 
-1. **EXTRACT_HEADER**: Runs `extract_fastq_tags.py` **before** demultiplexing, per input file or per chunk. It parses the Dorado FASTQ header `key=value` fields and converts them to SAM-format tags: `ch`→`ch:i`, `read`→`rn:i`, `start_time`→`st:Z`, `flow_cell_id`→`fn:Z`, `runid`→`RG:Z`, `barcode`→`BC:Z`, `barcode_score`→`bs:i`, `protocol_group_id`→`px:Z`, `sample_id`→`si:Z`, `parent_read_id`→`pi:Z`, and `basecall_model_version_id`→`bv:Z`. Fields not in this map are dropped. Accepts gzipped or uncompressed FASTQ (detected from file contents, not the extension). Writes a UUID-keyed TSV (`<sample>.uuid_tags.tsv`) that REHEADER_READS uses to restore this metadata as SAM-format tags after Dorado demux strips it.
+1. **EXTRACT_HEADER**: Runs `extract_fastq_tags.py` **before** demultiplexing, per input file or per chunk, to save the read header information that Dorado demux strips. It reads two header formats:
+   - **MinKNOW `key=value` headers**: converted to SAM-format tags: `ch`→`ch:i`, `read`→`rn:i`, `start_time`→`st:Z`, `flow_cell_id`→`fn:Z`, `runid`→`RG:Z`, `barcode`→`BC:Z`, `barcode_score`→`bs:i`, `protocol_group_id`→`px:Z`, `sample_id`→`si:Z`, `parent_read_id`→`pi:Z`, and `basecall_model_version_id`→`bv:Z`. Fields not in this map are dropped.
+   - **Headers already in SAM-tag form** (e.g. FASTQ written by `dorado basecaller --emit-fastq`): all tags are kept, except raw-signal tags such as the move table (`mv`), which are left out as in BAM_TO_FASTQ.
 
+   Accepts gzipped or uncompressed FASTQ (detected from file contents, not the extension). Writes a UUID-keyed TSV (`<sample>.uuid_tags.tsv`) that REHEADER_READS uses to restore these tags after demultiplexing.
+   
 2. **DORADO_DEMUX** (FASTQ mode): Demultiplexes input FASTQs (or FASTQ chunks) using Dorado with the custom 384 seqWell barcodes, read from the left (5′) end of each read. Dorado reads gzipped or uncompressed FASTQ directly. Emits per-sample FASTQ directories (`--emit-fastq`, uncompressed). Dorado threads are set to the task's CPU allocation (`--threads ${task.cpus}`), which is sized from the input file or set explicitly (see [Dorado resources](#dorado-resources)).
 
 3. **COMBINE_BARCODES**: Merges per-barcode FASTQ files from multiple demux directories into one gzipped FASTQ per barcode.
 
-4. **REHEADER_READS**: Restores ONT header metadata as SAM-format tags in each per-barcode FASTQ, by joining on read UUID against the TSVs from EXTRACT_HEADER. Output headers look like `@<uuid> ch:i:123 rn:i:456 st:Z:... RG:Z:...`. The MinKNOW header fields are restored in SAM tag format rather than in their original `key=value` form (e.g. ch=48 becomes ch:i:48, runid=… becomes RG:Z:…). Only the 11 fields listed in bin/extract_fastq_tags.py are kept; others are dropped. Only the tags for reads in that barcode are loaded, so memory scales with the barcode's read count rather than with the whole run.
+4. **REHEADER_READS**: Restores ONT header metadata as SAM-format tags in each per-barcode FASTQ, by joining on read UUID against the TSVs from EXTRACT_HEADER. The tags are tab-separated after the read ID, as in `samtools fastq -T` output: `@<uuid>\tch:i:123\trn:i:456\tst:Z:...\tRG:Z:...`. The MinKNOW header fields are restored in SAM tag format rather than in their original `key=value` form (e.g. ch=48 becomes ch:i:48, runid=… becomes RG:Z:…). For MinKNOW headers, only the 11 fields listed in bin/extract_fastq_tags.py are kept; headers already in SAM-tag form keep all tags except raw-signal tags (see EXTRACT_HEADER). Only the tags for reads in that barcode are loaded, so memory scales with the barcode's read count rather than with the whole run.
 
 5. **CUTADAPT_FILTER**: Two-step read filtering on the reheadered FASTQ (same logic as BAM branch). No BAM files are created for FASTQ input.
 
@@ -163,7 +169,7 @@ To use your own barcode set, pass `--barcodes` and `--arrangement_toml` together
 ## Dependencies
 
 - **Nextflow** 24.04 or newer (tested with 24.04.0, 24.04.4, 24.10.0, 24.10.5, 25.04.8, 25.10.0 and 26.04.6)
-- **Docker**, or **Singularity / Apptainer** (`-profile singularity` or `-profile apptainer`) where Docker isn't available, e.g. on HPC clusters
+- **Docker**, or **Singularity / Apptainer** (`-profile singularity` or `-profile apptainer`) where Docker isn't available, e.g. on HPC clusters, or a **conda** environment (`-profile conda`, see [Running without Docker](#running-without-docker-conda))
 
 ### Docker Containers
 
@@ -295,14 +301,38 @@ Fixed memory, in GB, for **every** `DORADO_DEMUX` task. Accepts `32`, `32g`, `32
 | `awsbatch` | Runs on AWS Batch. |
 | `singularity` | Runs with Singularity instead of Docker (e.g. HPC). Images are pulled once into `./singularity_cache`. |
 | `apptainer` | Same, with Apptainer. |
+| `conda` | Runs without containers, using the tools of the activated `construx-demux-nf` conda environment (see [Running without Docker](#running-without-docker-conda)). |
 
 > **Singularity / Apptainer:** the first run converts each Docker image to a `.sif` file, which needs network access and disk space (the Dorado image alone is about 10 GB); later runs reuse the cache. To share one cache between runs or users, set `NXF_SINGULARITY_CACHEDIR` (or `NXF_APPTAINER_CACHEDIR`). On a cluster, combine with your scheduler settings, e.g. `-profile singularity -c my_slurm.config`.
+
+
+### Running without Docker (conda)
+
+Where Docker, Singularity and Apptainer are not available, the pipeline can use tools installed in a conda environment.
+
+1. Create the environment once. `setup_conda_env.sh` builds it from `environment.yml` and adds Dorado 2.1.1, which is not available through conda, for your system (macOS Apple Silicon, Linux x86-64 or arm64):
+   ```bash
+   bash setup_conda_env.sh
+   ```
+   It ends by printing the version of every tool. Running it again is safe: an existing environment and Dorado installation are kept.
+
+2. Activate the environment and run with `-profile conda`:
+   ```bash
+   conda activate construx-demux-nf
+   nextflow run seqwell/ConstruX-demux -r v2.0.1 -profile conda \
+       --data_type fastq --input /path/to/fastq_pass --outdir results --pool_ID my_run
+   ```
+
+Activate the environment **before** starting Nextflow: the steps use the tools of the shell that runs it, and a step fails with "command not found" if the environment is not active. This profile is for running on a single computer; for clusters or AWS Batch, use the container profiles.
+
+If the Dorado download fails (for example because the link changed), copy the link for your system from the [Dorado README](https://github.com/nanoporetech/dorado) and run `DORADO_URL=<link> bash setup_conda_env.sh`.
+
 
 ### Example Commands
 
 **Run the published release from GitHub** (no clone needed; `-r` pins the version):
 ```bash
-nextflow run seqwell/ConstruX-demux -r v2.0.0 \
+nextflow run seqwell/ConstruX-demux -r v2.0.1 \
     --data_type fastq \
     --input /path/to/fastq_pass \
     --outdir /path/to/output \
@@ -404,28 +434,55 @@ nextflow run main.nf \
 ```
 
 
-**single FASTQ input ( `--split_n`: 2):**
+**Single FASTQ input (`--split_n 2`):**
 ```bash
 nextflow run main.nf \
     --data_type fastq \
-    --input "${PWD}/test_data/large_merged_fastq/" \
-    --outdir "${PWD}/10g_merged_fastq_test_output" \
+    --input "${PWD}/test_data/single_fastq/" \
+    --outdir "${PWD}/single_fastq_test_output" \
     --pool_ID test_fastq \
     --split_n 2 \
     -resume -bg
 ```
 
-**single FASTQ input (no split):**
+**Single FASTQ input (no split):**
 ```bash
 nextflow run main.nf \
     --data_type fastq \
-    --input "${PWD}/test_data/large_merged_fastq/" \
-    --outdir "${PWD}/10g_merged_fastq_nosplit_test_output" \
+    --input "${PWD}/test_data/single_fastq/" \
+    --outdir "${PWD}/single_fastq_nosplit_test_output" \
     --pool_ID test_fastq \
     --split_n 1 \
     -resume -bg
 ```
 
+
+## Standalone script (no Nextflow, no containers)
+
+For computers where Nextflow, Docker or Singularity are not available or not wanted, the standalone script `standalone/construx_demux_standalone.sh` runs the same core steps in a single shell script: Dorado demux with the seqWell 384 barcodes, combining per barcode, the two **CUTADAPT_FILTER** steps (length filter, then ME/P5-tagged reads set aside) and the demux report. It uses the same `bin/` helper scripts, `assets/` barcode files and default settings as the pipeline, so it gives the same per-barcode read counts.
+
+It needs `dorado` 2.1.1, `cutadapt`, `python3` and, for BAM input, `samtools` on the PATH, for example from the conda environment created by `setup_conda_env.sh` (see [Running without Docker](#running-without-docker-conda)):
+
+```bash
+conda activate construx-demux-nf
+cd /path/to/ConstruX-demux
+bash standalone/test.sh                   # test on test_data/ (FASTQ and BAM)
+```
+
+The script stays in the repository's `standalone/` folder, because it finds `bin/` and `assets/` one folder up from its own location. There is no need to copy it: run it on any data, from any folder, by calling it with its full path. The output is written to the folder you run it from (or to the path given with `-o`):
+
+```bash
+cd /path/to/my_run                        # e.g. the folder that holds fastq_pass/
+bash /path/to/ConstruX-demux/standalone/construx_demux_standalone.sh \
+    -i fastq_pass \
+    -o demux_out \
+    -t 8
+# results: /path/to/my_run/demux_out/
+```
+
+The input type (FASTQ or BAM) is detected automatically. `standalone/run.sh` is a launcher for users who prefer to edit settings in a file rather than type options; unlike the script, it can be copied next to your data, since its `SCRIPT_DIR` setting points back to `standalone/`.
+
+The demux report has the same rows and rules as the pipeline's, including the "Other Barcodes" line. Compared with the pipeline, the script does not run the input checks, splitting, read-length plots or NanoStat/MultiQC reports, and writes a simpler output layout (`clean/`, `me_p5_tagged/`, `demux_report.csv`). Tasks run one after another on one computer, so it is best suited to a single MinKNOW run. Installation, options, outputs and troubleshooting are described in [standalone/README.md](standalone/README.md).
 
 ## Expected Outputs
 
@@ -445,7 +502,7 @@ output_directory/
 │   └── ...
 ├── demuxed_bam/                            # BAM output (BAM input mode only)
 │   ├── barcode001/
-│   │   └── barcode001.seqWell.bam          # Demux BAM filtered by trimmed FASTQ read IDs
+│   │   └── barcode001.seqWell.bam          # Demux BAM, clean reads only; keeps all BAM tags
 │   ├── barcode002/
 │   │   └── barcode002.seqWell.bam
 │   └── ...
@@ -454,13 +511,13 @@ output_directory/
 │   ├── barcode002.seqWell.bam
 │   └── ...
 ├── demux_summary/
-│   └── <pool_ID>_demux_report.csv          # Per-barcode read counts + percentages
+│   └── <pool_ID>_demux_summary_report.csv  # Per-barcode read counts, percentages and bases
 ├── read_length/
 │   ├── barcode001.seqWell.read_length_plot.png
 │   ├── barcode001.seqWell.read_length_plot_weighted.png
 │   └── ...
-├── multiqc/
-│   └── multiqc_report.html                 # Aggregated MultiQC report
+├── multiQC/
+│   └── <pool_ID>_ONT_multiqc_report.html   # Aggregated MultiQC report
 ├── other/
 │   └── ME_tagged_fastq/
 │       ├── barcode001.ME.tagged.fastq.gz   # ME/P5-tagged reads: contain a seqWell adapter (excluded)
@@ -490,7 +547,7 @@ If a run fails and you need help, send the whole `pipeline_info/` folder.
 
 ## Notes on BAM vs FASTQ Mode
 
-- **BAM input** demuxes directly as BAM, converts to FASTQ for the Cutadapt length and ME/P5 checks, then filters the original demux BAM by the read IDs that pass these checks. This keeps the final BAM consistent with the FASTQ output — reads removed by Cutadapt (too short, ME/P5-tagged) are also removed from the BAM.
+- **BAM input** demuxes directly as BAM, converts to FASTQ for the Cutadapt length and ME/P5 checks, then filters the original demux BAM by the read IDs that pass these checks. This keeps the final BAM consistent with the FASTQ output — reads removed by Cutadapt (too short, ME/P5-tagged) are also removed from the BAM. The FASTQ output carries a selected set of tags (see BAM_TO_FASTQ); the BAM output keeps every tag Dorado wrote, including the move table and modified-base calls, for tools that need them.
 - **FASTQ input** extracts read headers *before* demuxing so that ONT header metadata can be restored as SAM-format tags after Dorado strips it during demux. No BAM files are produced in this mode.
 - The FASTQ-internal processing approach (converting BAM→FASTQ before Cutadapt) avoids reliance on Cutadapt's unreliable BAM support for unaligned ONT reads.
 - Barcode ID matching throughout the pipeline is keyed on the bare barcode label (e.g. `barcode001`), stripped of any filename suffixes, to ensure consistent joins between modules.

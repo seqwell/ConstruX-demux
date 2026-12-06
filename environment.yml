@@ -1,0 +1,20 @@
+name: construx-demux-nf
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.12
+  - numpy=1.26.4
+  - matplotlib-base=3.8.4
+  - pandas=2.2.3
+  - samtools=1.21
+  - seqkit=2.13.0
+  - cutadapt=5.0
+  - nanostat=1.6.0
+  - multiqc=1.25.1
+  - bash
+  - gawk
+  - sed
+  - coreutils
+  - gzip
+  - pigz

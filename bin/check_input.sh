@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # check_input.sh
 #
 # Check input files and append one line per file to a report TSV.
