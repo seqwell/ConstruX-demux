@@ -26,6 +26,8 @@ process CUTADAPT_FILTER {
     // optional: outputs with zero reads are deleted in the script below
     path("*.ME.tagged.fastq.gz"),            optional: true
     path("{*seqWell,*.ME.tagged}.fastq.gz"), emit: fq, optional: true
+    // reads before / after the length filter, for the demux report
+    path("${pair_id}.cutadapt_report.step1.txt"), emit: length_report
 
     script:
     """

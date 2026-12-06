@@ -242,7 +242,7 @@ barcode001,52,1.34%,1.16%
 
 **Other Barcodes.** The average is taken over all barcodes that have clean reads (whole numbers, rounded down), and a barcode with fewer clean reads than one tenth of it is counted on this line instead of in the table and in Total Demuxed Reads. These are usually barcodes that were not used in the pool. Their reads are still in `demuxed_fastq/`, so check the table against your sample sheet before using a file.
 
-The rows, labels and rules are the same as in the pipeline's demux report (`bin/summarize_barcodes.sh`), so the numbers can be compared directly. The script adds the first two lines and the `Percent_of_Total` column; its `Percent_of_Total_Demuxed` is the column the pipeline calls `Percent_of_Total`.
+The rows, labels and rules are the same as in the pipeline's demux report (`bin/summarize_barcodes.sh`), so the numbers can be compared directly. The script adds the `Percent_of_Total` column; its `Percent_of_Total_Demuxed` is the column the pipeline calls `Percent_of_Total`.
 
 ### Read headers
 

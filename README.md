@@ -146,7 +146,7 @@ For a large single file with `--split_n 1`, the check reads the whole file befor
 
 ### Shared Downstream QC (Both Branches)
 
-6. **DEMUX_SUMMARIZE**: Generates a per-barcode read count summary CSV from the trimmed FASTQs. Only barcodes listed in this report (`barcode*` or `unknown`) go on to the QC steps below. If fewer than 50% of reads are assigned to a barcode, the run still completes but prints a warning to check the library type and barcode set.
+6. **DEMUX_SUMMARIZE**: Generates a per-barcode read count summary CSV from the trimmed FASTQs. The first two lines give the reads from Dorado and the reads removed by the length filter ("Too short"), from the step 1 reports of CUTADAPT_FILTER; all percentages below them are of Total Reads, the reads that passed the length filter. Only barcodes listed in this report (`barcode*` or `unknown`) go on to the QC steps below. If fewer than 50% of reads are assigned to a barcode, the run still completes but prints a warning to check the library type and barcode set.
 
 7. **READ_LENGTH**: Counts reads per length in one pass and plots the read length distribution (and a length-weighted version) per barcode. For plasmids, the read-length plot normally shows a sharp peak at the full plasmid length; for amplicons, the distribution is broader. The length-weighted plot shows which read lengths contribute most of the bases, making barcodes easy to compare.
 

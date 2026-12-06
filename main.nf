@@ -182,6 +182,7 @@ workflow {
 
     // Set inside whichever branch runs, consumed by the shared QC steps
     def filtered_fq_ch = channel.empty()   // raw CUTADAPT_FILTER.out.fq
+    def length_report_ch = channel.empty() // CUTADAPT_FILTER step 1 reports (reads before/after length filter)
     def demuxed_ch    = channel.empty()   // tuple(sample_id, trimmed_fastq)
 
 
@@ -212,6 +213,7 @@ workflow {
         // -----------------------------------------------------------
         CUTADAPT_FILTER(BAM_TO_FASTQ.out.fastq)
         filtered_fq_ch = CUTADAPT_FILTER.out.fq
+        length_report_ch = CUTADAPT_FILTER.out.length_report
 
         // trimmed_ch keyed by bare barcode ID
         // e.g. "barcode001.seqWell.fastq.gz" → key "barcode001"
@@ -275,6 +277,7 @@ workflow {
         // -----------------------------------------------------------
         CUTADAPT_FILTER(REHEADER_READS.out.fq)
         filtered_fq_ch = CUTADAPT_FILTER.out.fq
+        length_report_ch = CUTADAPT_FILTER.out.length_report
 
         demuxed_ch = filtered_fq_ch
                        .flatMap { fqs -> asList(fqs) }
@@ -285,7 +288,7 @@ workflow {
     // ---------------------------------------------------------------
     // Step 6: Downstream QC — runs on trimmed FASTQ (both branches)
     // ---------------------------------------------------------------
-    DEMUX_SUMMARIZE(filtered_fq_ch.collect())
+    DEMUX_SUMMARIZE(filtered_fq_ch.collect(), length_report_ch.collect())
 
     // Warn (do not fail) when the overall demux rate looks wrong
     DEMUX_SUMMARIZE.out.subscribe { csv ->
