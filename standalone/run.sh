@@ -51,6 +51,13 @@ for arg in "$@"; do
     printf -v "$key" '%s' "${arg#*=}"
 done
 
+# Expand a leading ~ in paths: the shell does not do this inside quotes,
+# and zsh does not do it after KEY= on the command line
+for key in INPUT OUTDIR SCRIPT_DIR; do
+    val="${!key}"
+    [[ "$val" == "~" || "$val" == "~/"* ]] && printf -v "$key" '%s' "$HOME${val:1}"
+done
+
 if [[ "$INPUT" == /path/to/* || "$SCRIPT_DIR" == /path/to/* ]]; then
     echo "ERROR: set INPUT and SCRIPT_DIR, either at the top of $0 or as" >&2
     echo "       KEY=value arguments, e.g.  bash $0 INPUT=fastq_pass SCRIPT_DIR=/path/to/ConstruX-demux/standalone" >&2
