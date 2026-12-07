@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # combine_demux.sh
 #
 # Merge per-input dorado demux output directories into one file per barcode.

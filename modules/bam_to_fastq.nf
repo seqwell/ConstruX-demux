@@ -19,6 +19,6 @@ process BAM_TO_FASTQ {
 
     script:
     """
-    samtools fastq -T '*' ${bam} | gzip > ${sample_id}.fastq.gz
+    samtools fastq -T qs,ch,rn,st,RG,fn,BC,MM,ML ${bam} | gzip > ${sample_id}.fastq.gz
     """
 }

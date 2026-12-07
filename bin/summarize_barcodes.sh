@@ -1,10 +1,28 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -euo pipefail
 set -x
 
 pool_id=${1:?Missing pool_id}
 error_rate=${2:?Missing error_rate}
+min_length=${3:-}       # --length_filter, for the "Too short" line label
 summary_file="${pool_id}_demux_report.csv"
+
+# Reads from Dorado and reads removed by the length filter, from the
+# CUTADAPT_FILTER step 1 reports (cutadapt --report=minimal, one per barcode:
+# column 2 = reads in, column 7 = reads out). Without reports, these two
+# lines are left out of the report.
+dorado_reads=0
+length_passed_reads=0
+n_length_reports=0
+for report in *.cutadapt_report.step1.txt; do
+    [[ -f "$report" ]] || continue
+    read -r reads_in reads_out < <(awk -F'\t' 'NR == 2 {print $2, $7}' "$report") || true
+    reads_in=${reads_in:-0}; reads_out=${reads_out:-0}
+    dorado_reads=$((dorado_reads + reads_in))
+    length_passed_reads=$((length_passed_reads + reads_out))
+    n_length_reports=$((n_length_reports + 1))
+done
+too_short_reads=$((dorado_reads - length_passed_reads))
 
 declare -A barcode_counts=()
 total_reads=0
@@ -69,7 +87,16 @@ regular_barcoded_pct=$(awk -v r="$regular_barcoded_reads" -v t="$total_reads" 'B
 me_tagged_pct=$(awk -v m="$me_tagged_reads" -v t="$total_reads" 'BEGIN{printf "%.2f", (t>0)?m*100/t:0}')
 other_barcodes_pct=$(awk -v o="$other_barcodes_reads" -v t="$total_reads" 'BEGIN{printf "%.2f", (t>0)?o*100/t:0}')
 
+# The reads passing the length filter should be exactly the reads counted below
+if (( n_length_reports > 0 && length_passed_reads != total_reads )); then
+    echo "WARNING: reads passing the length filter (${length_passed_reads}) differ from Total Reads (${total_reads})" >&2
+fi
+
 {
+    if (( n_length_reports > 0 )); then
+        echo "Reads from Dorado:,${dorado_reads}"
+        echo "Too short (< ${min_length:-length_filter} bp; not counted below):,${too_short_reads}"
+    fi
     echo "Total Reads:,${total_reads}"
     echo "Total Demuxed Reads:,${regular_barcoded_reads},${regular_barcoded_pct}%"
     echo "ME/P5-tagged Reads (demuxed reads: removed):,${me_tagged_reads},${me_tagged_pct}%"
