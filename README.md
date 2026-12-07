@@ -538,7 +538,7 @@ Every run (successful or not) writes a `pipeline_info/` folder inside `--outdir`
 | `execution_report.html` | CPU %, peak RAM, disk I/O and run time for every step, with plots |
 | `execution_timeline.html` | When each task started and finished |
 | `execution_trace.txt` | One tab-separated row per task (CPU, RAM, I/O, exit code, work directory) |
-| `pipeline_dag.html` | Diagram of the workflow steps |
+| `pipeline_dag.html` | Diagram of the workflow steps that ran (only the FASTQ or the BAM branch). It loads its drawing script from the internet when opened, so it needs an internet connection; offline it shows only text. Unlabeled boxes at the top and bottom are inputs and outputs. |
 | `run_summary.txt` | The summary printed at the end of the run (settings, task counts, paths) |
 | `nextflow.log` | Copy of the Nextflow log |
 | `error_report.txt` | Failed runs only: the full error, including the failing step's command and error output |

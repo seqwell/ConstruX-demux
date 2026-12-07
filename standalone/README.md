@@ -134,7 +134,7 @@ bash /path/to/ConstruX-demux/standalone/run.sh \
     SCRIPT_DIR=/path/to/ConstruX-demux/standalone THREADS=8
 ```
 
-`CONDA_ENV` defaults to `construx-demux-nf`; use `CONDA_ENV=construx-demux` for the Option B environment, or `CONDA_ENV=` if the tools are already on your PATH.
+`CONDA_ENV` is the conda environment that `run.sh` activates before running the script. It defaults to `construx-demux-nf` (Option A); use `CONDA_ENV=construx-demux` for the Option B environment. If you have already activated the environment yourself, or installed the tools without conda, give `CONDA_ENV=` with nothing after the `=`: `run.sh` then activates nothing and uses the `dorado`, `cutadapt` and `samtools` your terminal already finds.
 
 ### Advanced options
 

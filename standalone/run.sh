@@ -23,8 +23,14 @@ OUTDIR="demux_out"
 # Number of threads
 THREADS=4
 
-# Conda environment with dorado, cutadapt, python3, samtools
-# (created by setup_conda_env.sh; leave empty if the tools are already on your PATH)
+# Conda environment that run.sh activates before running the script; it must
+# contain dorado, cutadapt, python3 and samtools:
+#   construx-demux-nf  created by setup_conda_env.sh (default)
+#   construx-demux     created by standalone/setup_conda_env_standalone.sh
+# Set it to nothing (CONDA_ENV="", or CONDA_ENV= on the command line) if you
+# have already activated the environment yourself or installed the tools
+# without conda: run.sh then activates nothing and uses the dorado, cutadapt
+# and samtools your terminal already finds.
 CONDA_ENV="construx-demux-nf"
 
 # The standalone/ folder of your ConstruX-demux copy (contains construx_demux_standalone.sh)
@@ -69,7 +75,7 @@ if [[ -n "$CONDA_ENV" ]]; then
         eval "$(conda shell.bash hook)"
         conda activate "$CONDA_ENV" || { echo "ERROR: could not activate conda environment '$CONDA_ENV'" >&2; exit 1; }
     else
-        echo "ERROR: conda not found; install the tools on your PATH and set CONDA_ENV=\"\" in $0" >&2
+        echo "ERROR: conda not found. Set CONDA_ENV= (nothing after the =) to use the dorado, cutadapt and samtools your terminal already finds" >&2
         exit 1
     fi
 fi
